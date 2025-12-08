@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>pospos point - Gemini 2.0 Edition</title>
+    <!-- 安定した地図ライブラリの読み込み -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+    
+    <style>
+        body { font-family: "Helvetica Neue", Arial, sans-serif; margin: 0; padding: 0; display: flex; height: 100vh; background-color: #f0f2f5; }
+        
+        /* サイドバーの設定 */
+        #sidebar { width: 320px; background: white; padding: 20px; box-shadow: 2px 0 5px rgba(0,0,0,0.1); display: flex; flex-direction: column; z-index: 1000; }
+        h1 { font-size: 24px; color: #333; margin-bottom: 5px; }
+        .subtitle { font-size: 14px; color: #666; margin-bottom: 20px; }
+        
+        /* チャットエリア */
+        #chat-container { flex-grow: 1; border: 1px solid #ddd; border-radius: 8px; overflow-y: auto; padding: 10px; margin-bottom: 15px; background: #fafafa; }
+        .message { margin-bottom: 10px; padding: 10px; border-radius: 8px; font-size: 14px; }
+        .bot { background-color: #e1f5fe; color: #0277bd; align-self: flex-start; }
+        .user { background-color: #e8f5e9; color: #2e7d32; text-align: right; align-self: flex-end; margin-left: auto; }
+        
+        /* 操作パネル */
+        .controls { display: flex; flex-direction: column; gap: 10px; }
+        select, button, input { padding: 10px; border-radius: 5px; border: 1px solid #ccc; font-size: 14px; }
+        button { background-color: #4CAF50; color: white; border: none; cursor: pointer; font-weight: bold; }
+        button:hover { background-color: #45a049; }
+        
+        /* 地図エリア */
+        #map { flex-grow: 1; height: 100%; min-height: 400px; width: 100%; }
+        .brand { color: #4CAF50; font-weight: bold; }
+        
+        /* ロード中のくるくるアニメーション */
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid #3498db; border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; display: none; margin: 0 auto;}
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div id="sidebar">
+    <h1><span class="brand">pospos point</span></h1>
+    <p class="subtitle">Gemini 2.0 Flash Edition</p>
+    
+    <div id="chat-container">
+        <div class="message bot">
+            こんにちは！鳥取市の地図から最適な場所を考えます。<br>どんなポスターですか？
+        </div>
+    </div>
+
+    <div class="controls">
+        <input type="text" id="customInput" placeholder="例: ロックバンドのライブ告知" />
+        <select id="posterType" onchange="document.getElementById('customInput').value = this.options[this.selectedIndex].text">
+            <option value="">(リストから選択も可)</option>
+            <option value="event">地域のイベント告知</option>
+            <option value="recruitment">学生ボランティア募集</option>
+            <option value="sale">商店街の特売情報</option>
+        </select>
+        <button onclick="askRealAI()">AIに分析させる</button>
+        <div class="loader" id="loader"></div>
+    </div>
+</div>
+
+<div id="map"></div>
+
+<!-- 地図ライブラリのスクリプト -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+
+<script>
+    /* global L */
+    // 鳥取駅周辺を表示
+    const map = L.map('map').setView([35.501, 134.235], 13);
+
+    // 地図の画像タイル（OpenStreetMap）
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    let currentMarkers = [];
+
+    function addMessage(text, sender) {
+        const div = document.createElement('div');
+        div.className = `message ${sender}`;
+        div.innerHTML = text;
+        const container = document.getElementById('chat-container');
+        container.appendChild(div);
+        container.scrollTop = container.scrollHeight;
+    }
+
+    async function askRealAI() {
+        const input = document.getElementById('customInput').value;
+        if (!input) { alert("内容を入力してください"); return; }
+
+        addMessage(`「${input}」の最適な場所は？`, 'user');
+        
+        // ロード中を表示
+        document.getElementById('loader').style.display = 'block';
+
+        try {
+            // Pythonサーバーに送信
+            const response = await fetch('/ask_ai', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type_text: input })
+            });
+
+            const data = await response.json();
+
+            // 古いピンを消す
+            currentMarkers.forEach(m => map.removeLayer(m));
+            currentMarkers = [];
+
+            if (data.error) {
+                addMessage("エラー: " + data.error, 'bot');
+            } else {
+                addMessage(data.reply, 'bot');
+                // AIの提案場所にピンを立てる
+                data.locations.forEach(loc => {
+                    const marker = L.marker([loc.lat, loc.lng])
+                        .addTo(map)
+                        .bindPopup(`<b>${loc.title}</b>`)
+                        .openPopup();
+                    currentMarkers.push(marker);
+                });
+            }
+        } catch (e) {
+            console.error(e);
+            addMessage("通信エラーが発生しました。", 'bot');
+        } finally {
+            document.getElementById('loader').style.display = 'none';
+        }
+    }
+</script>
+</body>
+</html>
