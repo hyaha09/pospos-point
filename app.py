@@ -4,7 +4,11 @@ import json
 import os
 import re
 import urllib3
-import time 
+import time
+from dotenv import load_dotenv # 環境変数を読み込むためのライブラリ
+
+# .envファイルからAPIキーなどの設定を読み込む
+load_dotenv()
 
 # Mac特有の通信エラー(SSL)を無視する設定
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -12,10 +16,10 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 app = Flask(__name__)
 
 # ==========================================
-# ★ここに Groq のAPIキーを貼り付けてください
-# (gsk_ から始まるキーです)
+# ★修正ポイント: APIキーを直接書かず、環境変数から読み込みます
+# これならGitHubに上げても安全です
 # ==========================================
-API_KEY = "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" 
+API_KEY = os.getenv("GROQ_API_KEY")
 
 # ---------------------------------------------------------
 # 場所の名前から、正確な緯度経度を検索する関数 (Geocoding)
@@ -64,8 +68,10 @@ def ask_ai():
     data = request.json
     poster_type = data.get('type_text', 'ポスター')
     
-    if "gsk_" not in API_KEY:
-        return jsonify({"error": "GroqのAPIキーを設定してください"}), 500
+    # APIキーが読み込めているかチェック
+    if not API_KEY or "gsk_" not in API_KEY:
+        print("エラー: .envファイルに GROQ_API_KEY が設定されていません")
+        return jsonify({"error": "APIキーの設定エラー: .envファイルを確認してください"}), 500
 
     # プロンプト変更：AIには「正式な施設名」と「理由」だけを考えさせる
     prompt_text = f"""
@@ -87,6 +93,7 @@ def ask_ai():
         "Authorization": f"Bearer {API_KEY}",
         "Content-Type": "application/json"
     }
+    # 最新モデルを指定
     payload = {
         "model": "llama-3.3-70b-versatile", 
         "messages": [{"role": "user", "content": prompt_text}],
@@ -127,7 +134,6 @@ def ask_ai():
                         })
                     else:
                         # 見つからなかった場合は鳥取駅周辺に少しずらして配置
-                        # 検索できなかったことをユーザーに伝える
                         locations_data.append({
                             "lat": 35.501 + (len(locations_data) * 0.002), 
                             "lng": 134.228 + (len(locations_data) * 0.002),
@@ -149,6 +155,6 @@ def ask_ai():
 
 if __name__ == '__main__':
     print("\n\n==============================================\n")
-    print("★ Groq + 正確な位置検索モード が起動しました！ ★")
+    print("★ Groq + 正確な位置検索 + 安全モード が起動しました！ ★")
     print("\n==============================================\n")
     app.run(debug=True, port=5001)
